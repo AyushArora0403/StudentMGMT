@@ -1,0 +1,79 @@
+# Student Management System
+
+A professional, desktop-based CRUD application built with **Python**, **Tkinter**, and **SQLite3**. This system provides a clean graphical interface to manage student records with persistent database storage and built-in data validation.
+
+---
+
+## 🌟 Key Features
+
+* **Complete CRUD Operations**: Add, View, Update, and Delete student records effortlessly.
+* **Persistent Database**: Uses SQLite3 to store data locally in `students.db`.
+* **Roll Number Search**: Instant search functionality to retrieve specific student details by their ID.
+* **Data Validation**: 
+    * Prevents duplicate roll numbers.
+    * Validates that marks are between 0 and 100.
+    * Ensures names are not left empty.
+* **Modern Table View**: Utilizes `Treeview` with a scrollbar for easy navigation of large student lists.
+* **Error Handling**: Built-in pop-up alerts for invalid inputs or database conflicts.
+
+---
+
+## 🛠️ Technical Implementation
+
+The project follows **Object-Oriented Programming (OOP)** principles to ensure the code is modular and scalable:
+
+1.  **`DatabaseManager`**: Encapsulates all SQL logic (Insert, Update, Delete, Select).
+2.  **`Student`**: A model class using `@property` decorators for data encapsulation.
+3.  **`StudentManagementGUI`**: Handles the UI layout, button styling, and event processing.
+
+---
+
+## 🚀 Getting Started
+
+### Prerequisites
+* Python 3.x installed on your machine.
+* Tkinter library (usually included in standard Python installations).
+
+### Installation
+1.  **Clone the repository**:
+    ```bash
+    git clone [https://github.com/your-username/student-management-system.git](https://github.com/your-username/student-management-system.git)
+    ```
+2.  **Navigate to the folder**:
+    ```bash
+    cd student-management-system
+    ```
+3.  **Run the application**:
+    ```bash
+    python your_filename.py
+    ```
+
+---
+
+## 🖥️ How to Use
+
+1.  **Add a Student**: Enter the Roll Number, Name, and Marks, then click **Add Student**.
+2.  **Search**: Type a Roll Number and click **Search** to auto-fill the student's information.
+3.  **Update**: Modify the Name or Marks of an existing student and click **Update**.
+4.  **Delete**: Enter the Roll Number and click **Delete** (requires confirmation).
+5.  **Refresh**: Click **Refresh** to reload the table from the database.
+
+---
+
+## 📊 Database Schema
+
+The application automatically creates a `students` table with the following structure:
+
+| Column | Type | Description |
+| :--- | :--- | :--- |
+| `roll_number` | INTEGER | Primary Key (Unique) |
+| `name` | TEXT | Student's full name |
+| `marks` | REAL | Student's score (0-100) |
+| `created_at` | TIMESTAMP | Record creation date |
+| `updated_at` | TIMESTAMP | Last update timestamp |
+
+
+
+## 📜 License
+
+Distributed under the MIT License. See `LICENSE` for more information.
