@@ -1,23 +1,22 @@
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog
 import sqlite3
+import csv
 from datetime import datetime
 
 
+DB_NAME = "students.db"
 
-class DatabaseManager:
-    """Handles all database operations"""
-    
-    def __init__(self, db_name="students.db"):
-        self.db_name = db_name
-        self.create_table()
-    
-    def create_table(self):
-        """Create students table if it doesn't exist"""
-        conn = sqlite3.connect(self.db_name)
-        cursor = conn.cursor()
-        
-        cursor.execute('''
+
+# ---------------- DATABASE FUNCTIONS ---------------- #
+
+def get_connection():
+    return sqlite3.connect(DB_NAME)
+
+
+def init_db():
+    with get_connection() as conn:
+        conn.execute("""
             CREATE TABLE IF NOT EXISTS students (
                 roll_number INTEGER PRIMARY KEY,
                 name TEXT NOT NULL,
@@ -25,354 +24,260 @@ class DatabaseManager:
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
-        ''')
-        
-        conn.commit()
-        conn.close()
-    
-    def add_student(self, roll, name, marks):
-        """Add a new student to database"""
-        try:
-            conn = sqlite3.connect(self.db_name)
-            cursor = conn.cursor()
-            
-            
-            cursor.execute('SELECT * FROM students WHERE roll_number = ?', (roll,))
-            if cursor.fetchone():
-                return False, "Roll number already exists!"
-            
-            cursor.execute('''
-                INSERT INTO students (roll_number, name, marks)
-                VALUES (?, ?, ?)
-            ''', (roll, name, marks))
-            
-            conn.commit()
-            conn.close()
-            return True, "Student added successfully!"
-        
-        except Exception as e:
-            return False, f"Error: {str(e)}"
-    
-    def get_all_students(self):
-        """Retrieve all students from database"""
-        try:
-            conn = sqlite3.connect(self.db_name)
-            cursor = conn.cursor()
-            
-            cursor.execute('SELECT roll_number, name, marks FROM students ORDER BY roll_number')
-            students = cursor.fetchall()
-            
-            conn.close()
-            return students
-        
-        except Exception as e:
-            return []
-    
-    def search_by_roll(self, roll):
-        """Search student by roll number"""
-        try:
-            conn = sqlite3.connect(self.db_name)
-            cursor = conn.cursor()
-            
-            cursor.execute('SELECT * FROM students WHERE roll_number = ?', (roll,))
-            student = cursor.fetchone()
-            
-            conn.close()
-            return student
-        
-        except Exception as e:
-            return None
-    
-    def update_student(self, roll, name, marks):
-        """Update student information"""
-        try:
-            conn = sqlite3.connect(self.db_name)
-            cursor = conn.cursor()
-            
-            cursor.execute('''
-                UPDATE students 
-                SET name = ?, marks = ?, updated_at = CURRENT_TIMESTAMP
-                WHERE roll_number = ?
-            ''', (name, marks, roll))
-            
-            if cursor.rowcount == 0:
-                conn.close()
-                return False, "Student not found!"
-            
-            conn.commit()
-            conn.close()
-            return True, "Student updated successfully!"
-        
-        except Exception as e:
-            return False, f"Error: {str(e)}"
-    
-    def delete_student(self, roll):
-        """Delete student from database"""
-        try:
-            conn = sqlite3.connect(self.db_name)
-            cursor = conn.cursor()
-            
-            cursor.execute('DELETE FROM students WHERE roll_number = ?', (roll,))
-            
-            if cursor.rowcount == 0:
-                conn.close()
-                return False, "Student not found!"
-            
-            conn.commit()
-            conn.close()
-            return True, "Student deleted successfully!"
-        
-        except Exception as e:
-            return False, f"Error: {str(e)}"
+        """)
 
 
+def add_student_db(roll, name, marks):
+    with get_connection() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT 1 FROM students WHERE roll_number=?", (roll,))
+        if cur.fetchone():
+            return False, "Roll number already exists"
+
+        cur.execute(
+            "INSERT INTO students (roll_number, name, marks) VALUES (?, ?, ?)",
+            (roll, name, marks)
+        )
+    return True, "Student added"
 
 
-class Student:
-    """Student model with encapsulation"""
-    
-    def __init__(self, roll, name, marks):
-        self._roll = roll  
-        self._name = name
-        self._marks = marks
-    
-    
-    @property
-    def roll(self):
-        return self._roll
-    
-    @property
-    def name(self):
-        return self._name
-    
-    @property
-    def marks(self):
-        return self._marks
-    
-    
-    @name.setter
-    def name(self, value):
-        if isinstance(value, str) and len(value) > 0:
-            self._name = value
-        else:
-            raise ValueError("Name must be a non-empty string")
-    
-    @marks.setter
-    def marks(self, value):
-        if 0 <= value <= 100:
-            self._marks = value
-        else:
-            raise ValueError("Marks must be between 0 and 100")
-    
-    def __repr__(self):
-        return f"Student({self._roll}, {self._name}, {self._marks})"
+def update_student_db(roll, name, marks):
+    with get_connection() as conn:
+        cur = conn.cursor()
+        cur.execute("""
+            UPDATE students
+            SET name=?, marks=?, updated_at=CURRENT_TIMESTAMP
+            WHERE roll_number=?
+        """, (name, marks, roll))
 
-class StudentManagementGUI:
-    """Main GUI application for Student Management System"""
-    
+        if cur.rowcount == 0:
+            return False, "Student not found"
+    return True, "Student updated"
+
+
+def delete_student_db(roll):
+    with get_connection() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM students WHERE roll_number=?", (roll,))
+        student = cur.fetchone()
+
+        if not student:
+            return False, None
+
+        cur.execute("DELETE FROM students WHERE roll_number=?", (roll,))
+    return True, student
+
+
+def get_all_students():
+    with get_connection() as conn:
+        return conn.execute(
+            "SELECT roll_number, name, marks FROM students ORDER BY roll_number"
+        ).fetchall()
+
+
+def get_student_by_roll(roll):
+    with get_connection() as conn:
+        return conn.execute(
+            "SELECT * FROM students WHERE roll_number=?", (roll,)
+        ).fetchone()
+
+
+# ---------------- GUI APPLICATION ---------------- #
+
+class StudentManagementApp:
+
     def __init__(self, root):
         self.root = root
         self.root.title("Student Management System")
-        self.root.geometry("800x600")
+        self.root.geometry("820x620")
         self.root.resizable(False, False)
-        
-        
-        self.db = DatabaseManager()
-        
-        
+
+        init_db()
+
+        self.last_action = None  # For undo
+        self.status_var = tk.StringVar(value="Ready")
+
         self.create_widgets()
-    
+        self.refresh_table()
+
+    # ---------- UI ---------- #
+
     def create_widgets(self):
-        """Create all GUI components"""
-        
-        
-        title_frame = tk.Frame(self.root, bg="#2c3e50", height=60)
-        title_frame.pack(fill=tk.X)
-        
-        title_label = tk.Label(
-            title_frame, 
-            text="Student Management System",
-            font=("Arial", 20, "bold"),
-            bg="#2c3e50",
-            fg="white"
-        )
-        title_label.pack(pady=15)
-        
-        
-        input_frame = tk.LabelFrame(self.root, text="Student Information", font=("Arial", 12, "bold"), padx=10, pady=10)
-        input_frame.pack(padx=10, pady=10, fill=tk.X)
-        
-        
-        tk.Label(input_frame, text="Roll Number:").grid(row=0, column=0, sticky="w")
+        title = tk.Label(self.root, text="Student Management System",
+                         font=("Arial", 20, "bold"))
+        title.pack(pady=10)
+
+        form = tk.LabelFrame(self.root, text="Student Details", padx=10, pady=10)
+        form.pack(fill=tk.X, padx=10)
+
+        tk.Label(form, text="Roll No").grid(row=0, column=0)
+        tk.Label(form, text="Name").grid(row=1, column=0)
+        tk.Label(form, text="Marks").grid(row=2, column=0)
+
         self.roll_var = tk.StringVar()
-        tk.Entry(input_frame, textvariable=self.roll_var, width=25).grid(row=0, column=1, padx=5)
-        
-        
-        tk.Label(input_frame, text="Name:").grid(row=1, column=0, sticky="w")
         self.name_var = tk.StringVar()
-        tk.Entry(input_frame, textvariable=self.name_var, width=25).grid(row=1, column=1, padx=5)
-        
-        
-        tk.Label(input_frame, text="Marks:").grid(row=2, column=0, sticky="w")
         self.marks_var = tk.StringVar()
-        tk.Entry(input_frame, textvariable=self.marks_var, width=25).grid(row=2, column=1, padx=5)
-        
-        
-        button_frame = tk.Frame(self.root)
-        button_frame.pack(pady=10)
-        
-        tk.Button(button_frame, text="Add Student", command=self.add_student, bg="#27ae60", fg="white", width=12).grid(row=0, column=0, padx=5)
-        tk.Button(button_frame, text="Update", command=self.update_student, bg="#f39c12", fg="white", width=12).grid(row=0, column=1, padx=5)
-        tk.Button(button_frame, text="Delete", command=self.delete_student, bg="#e74c3c", fg="white", width=12).grid(row=0, column=2, padx=5)
-        tk.Button(button_frame, text="Search", command=self.search_student, bg="#3498db", fg="white", width=12).grid(row=0, column=3, padx=5)
-        tk.Button(button_frame, text="Refresh", command=self.view_all_students, bg="#95a5a6", fg="white", width=12).grid(row=0, column=4, padx=5)
-        
-        
-        display_frame = tk.LabelFrame(self.root, text="All Students", font=("Arial", 12, "bold"), padx=10, pady=10)
-        display_frame.pack(padx=10, pady=10, fill=tk.BOTH, expand=True)
-        
-        
-        columns = ("Roll", "Name", "Marks")
-        self.tree = ttk.Treeview(display_frame, columns=columns, height=15, show="headings")
-        
-        
-        self.tree.heading("Roll", text="Roll Number")
+
+        tk.Entry(form, textvariable=self.roll_var, width=30).grid(row=0, column=1)
+        tk.Entry(form, textvariable=self.name_var, width=30).grid(row=1, column=1)
+        tk.Entry(form, textvariable=self.marks_var, width=30).grid(row=2, column=1)
+
+        btns = tk.Frame(self.root)
+        btns.pack(pady=10)
+
+        tk.Button(btns, text="Add", width=12, command=self.add_student).grid(row=0, column=0, padx=5)
+        tk.Button(btns, text="Update", width=12, command=self.update_student).grid(row=0, column=1, padx=5)
+        tk.Button(btns, text="Delete", width=12, command=self.delete_student).grid(row=0, column=2, padx=5)
+        tk.Button(btns, text="Search", width=12, command=self.search_student).grid(row=0, column=3, padx=5)
+        tk.Button(btns, text="Undo", width=12, command=self.undo_last).grid(row=0, column=4, padx=5)
+        tk.Button(btns, text="Export CSV", width=12, command=self.export_csv).grid(row=0, column=5, padx=5)
+
+        table_frame = tk.LabelFrame(self.root, text="All Students")
+        table_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
+
+        self.tree = ttk.Treeview(table_frame, columns=("Roll", "Name", "Marks"), show="headings")
+        self.tree.heading("Roll", text="Roll")
         self.tree.heading("Name", text="Name")
         self.tree.heading("Marks", text="Marks")
-        
-        
-        self.tree.column("Roll", width=100)
-        self.tree.column("Name", width=300)
-        self.tree.column("Marks", width=100)
-        
+
         self.tree.pack(fill=tk.BOTH, expand=True)
-        
-        
-        scrollbar = ttk.Scrollbar(display_frame, orient=tk.VERTICAL, command=self.tree.yview)
-        scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
-        self.tree.config(yscroll=scrollbar.set)
-        
-        
-        self.view_all_students()
-    
-    
-    
+
+        status = tk.Label(self.root, textvariable=self.status_var,
+                          bd=1, relief=tk.SUNKEN, anchor="w")
+        status.pack(fill=tk.X, side=tk.BOTTOM)
+
+    # ---------- CORE LOGIC ---------- #
+
     def add_student(self):
-        """Add a new student"""
         try:
             roll = int(self.roll_var.get())
-            name = self.name_var.get()
+            name = self.name_var.get().strip()
             marks = float(self.marks_var.get())
-            
-            
-            if not name:
-                messagebox.showerror("Error", "Name cannot be empty!")
-                return
-            
-            if not (0 <= marks <= 100):
-                messagebox.showerror("Error", "Marks must be between 0 and 100!")
-                return
-            
-            
-            student = Student(roll, name, marks)
-            
-            
-            success, message = self.db.add_student(roll, name, marks)
-            
+
+            if not name or not (0 <= marks <= 100):
+                raise ValueError
+
+            success, msg = add_student_db(roll, name, marks)
             if success:
-                messagebox.showinfo("Success", message)
+                self.last_action = ("add", roll)
+                self.status(msg)
                 self.clear_fields()
-                self.view_all_students()
+                self.refresh_table()
             else:
-                messagebox.showerror("Error", message)
-        
+                self.status(msg)
+
         except ValueError:
-            messagebox.showerror("Error", "Invalid input! Roll and Marks must be numbers.")
-    
+            self.status("Invalid input")
+
     def update_student(self):
-        """Update student information"""
         try:
             roll = int(self.roll_var.get())
-            name = self.name_var.get()
+            name = self.name_var.get().strip()
             marks = float(self.marks_var.get())
-            
-            if not name:
-                messagebox.showerror("Error", "Name cannot be empty!")
+
+            old = get_student_by_roll(roll)
+            if not old:
+                self.status("Student not found")
                 return
-            
-            success, message = self.db.update_student(roll, name, marks)
-            
+
+            success, msg = update_student_db(roll, name, marks)
             if success:
-                messagebox.showinfo("Success", message)
+                self.last_action = ("update", old)
+                self.status(msg)
                 self.clear_fields()
-                self.view_all_students()
-            else:
-                messagebox.showerror("Error", message)
-        
+                self.refresh_table()
+
         except ValueError:
-            messagebox.showerror("Error", "Invalid input!")
-    
+            self.status("Invalid input")
+
     def delete_student(self):
-        """Delete a student"""
         try:
             roll = int(self.roll_var.get())
-            
-            
-            if messagebox.askyesno("Confirm", "Are you sure you want to delete this student?"):
-                success, message = self.db.delete_student(roll)
-                
-                if success:
-                    messagebox.showinfo("Success", message)
-                    self.clear_fields()
-                    self.view_all_students()
-                else:
-                    messagebox.showerror("Error", message)
-        
-        except ValueError:
-            messagebox.showerror("Error", "Invalid Roll Number!")
-    
-    def search_student(self):
-        """Search student by roll number"""
-        try:
-            roll = int(self.roll_var.get())
-            
-            student = self.db.search_by_roll(roll)
-            
-            if student:
-                roll_num, name, marks, _, _ = student
-                self.roll_var.set(roll_num)
-                self.name_var.set(name)
-                self.marks_var.set(marks)
-                messagebox.showinfo("Found", f"Student found!\nName: {name}\nMarks: {marks}")
+            confirm = messagebox.askyesno("Confirm", "Delete this student?")
+            if not confirm:
+                return
+
+            success, student = delete_student_db(roll)
+            if success:
+                self.last_action = ("delete", student)
+                self.status("Student deleted")
+                self.clear_fields()
+                self.refresh_table()
             else:
-                messagebox.showerror("Not Found", "Student not found!")
-        
+                self.status("Student not found")
+
         except ValueError:
-            messagebox.showerror("Error", "Invalid Roll Number!")
+            self.status("Invalid roll number")
+
+    def search_student(self):
+        try:
+            roll = int(self.roll_var.get())
+            student = get_student_by_roll(roll)
+            if student:
+                self.roll_var.set(student[0])
+                self.name_var.set(student[1])
+                self.marks_var.set(student[2])
+                self.status("Student found")
+            else:
+                self.status("Student not found")
+        except ValueError:
+            self.status("Invalid roll number")
+
+    def undo_last(self):
+        if not self.last_action:
+            self.status("Nothing to undo")
+            return
+
+        action, data = self.last_action
+
+        if action == "add":
+            delete_student_db(data)
+
+        elif action == "delete":
+            roll, name, marks, *_ = data
+            add_student_db(roll, name, marks)
+
+        elif action == "update":
+            roll, name, marks, *_ = data
+            update_student_db(roll, name, marks)
+
+        self.last_action = None
+        self.refresh_table()
+        self.status("Undo completed")
+
+    def export_csv(self):
+        file = filedialog.asksaveasfilename(defaultextension=".csv")
+        if not file:
+            return
+
+        students = get_all_students()
+        with open(file, "w", newline="") as f:
+            writer = csv.writer(f)
+            writer.writerow(["Roll Number", "Name", "Marks"])
+            writer.writerows(students)
+
+        self.status("CSV exported successfully")
+
     
-    def view_all_students(self):
-        """Display all students in table"""
-        
-        for item in self.tree.get_children():
-            self.tree.delete(item)
-        
-        
-        students = self.db.get_all_students()
-        
-        
-        for student in students:
+
+    def refresh_table(self):
+        for row in self.tree.get_children():
+            self.tree.delete(row)
+        for student in get_all_students():
             self.tree.insert("", tk.END, values=student)
-    
+
     def clear_fields(self):
-        """Clear all input fields"""
         self.roll_var.set("")
         self.name_var.set("")
         self.marks_var.set("")
 
+    def status(self, msg):
+        self.status_var.set(f"{msg} | {datetime.now().strftime('%H:%M:%S')}")
 
 
+# Main \|/
 
 if __name__ == "__main__":
     root = tk.Tk()
-    app = StudentManagementGUI(root)
+    app = StudentManagementApp(root)
     root.mainloop()
